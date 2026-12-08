@@ -14,9 +14,11 @@ The customer site runs at `http://localhost:5173`. The private admin workspace i
 
 ## Vercel + MySQL deployment
 
-The production path uses two Vercel projects: the `client` Vite website and the `server` Express/NodeJS API. Persistent
-data is stored in an external MySQL provider through `MYSQL_URL`; Vercel itself does not provide the MySQL database.
-Import `server/sql/schema.sql` and follow `docs/vercel-mysql-deployment.md` before deploying.
+The production path uses one Vercel project with two services: the `client` Vite website and the `server`
+Express/NodeJS API. The `/api/*` paths are routed to the API and all other paths are routed to the website, including
+the private admin workspace. Persistent data is stored in an external MySQL provider through `MYSQL_URL`; Vercel
+itself does not provide the MySQL database. Import `server/sql/schema.sql` and follow
+`docs/vercel-mysql-deployment.md` before deploying.
 
 ## Admin content
 
