@@ -2,7 +2,7 @@
   "name": "cotton-candy-api",
   "private": true,
   "version": "1.0.0",
-  "type": "module",
+  "type": "commonjs",
   "scripts": {
     "dev": "node --use-system-ca --import tsx --watch src/index.ts",
     "build": "tsc -p tsconfig.json",
