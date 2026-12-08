@@ -6,9 +6,7 @@
   "scripts": {
     "dev": "node --use-system-ca --import tsx --watch src/index.ts",
     "build": "tsc -p tsconfig.json",
-    "start": "node --use-system-ca dist/index.js",
-    "seed:starter-offerings": "node --use-system-ca --import tsx src/scripts/seedStarterOfferings.ts",
-    "seed:starter-gallery": "node --use-system-ca --import tsx src/scripts/seedStarterGallery.ts"
+    "start": "node --use-system-ca dist/index.js"
   },
   "dependencies": {
     "cloudinary": "^2.10.0",
@@ -17,9 +15,9 @@
     "express": "^5.1.0",
     "helmet": "^8.1.0",
     "jsonwebtoken": "^9.0.2",
-    "mongoose": "^8.19.1",
     "morgan": "^1.10.0",
     "multer": "^2.0.2",
+    "mysql2": "^3.26.1",
     "resend": "^6.18.1",
     "web-push": "^3.6.7"
   },

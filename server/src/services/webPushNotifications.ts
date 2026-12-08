@@ -1,6 +1,6 @@
 import webpush, { type PushSubscription } from 'web-push'
 import { env } from '../config.js'
-import { AdminWebPushSubscription } from '../models/AdminWebPushSubscription.js'
+import { execute, query } from '../database.js'
 
 type AdminWebPushMessage = {
   title: string
@@ -9,9 +9,10 @@ type AdminWebPushMessage = {
 }
 
 type StoredSubscription = {
-  _id: unknown
+  id: number
   endpoint: string
-  keys?: { p256dh: string; auth: string } | null
+  p256dh?: string | null
+  auth_key?: string | null
 }
 
 function isConfigured() {
@@ -29,20 +30,20 @@ export async function sendAdminWebPushNotification(message: AdminWebPushMessage)
 
   let subscriptions: StoredSubscription[]
   try {
-    subscriptions = await AdminWebPushSubscription.find({ active: true }).select('_id endpoint keys').lean() as StoredSubscription[]
+    subscriptions = await query('SELECT id, endpoint, p256dh, auth_key FROM admin_web_push_subscriptions WHERE active = 1') as unknown as StoredSubscription[]
   } catch (error) {
     console.error('Could not load admin web push subscriptions.', error)
     return
   }
 
   await Promise.all(subscriptions.map(async (subscription) => {
-    if (!subscription.keys?.p256dh || !subscription.keys.auth) {
-      await AdminWebPushSubscription.deleteOne({ _id: subscription._id }).catch(() => undefined)
+    if (!subscription.p256dh || !subscription.auth_key) {
+      await execute('DELETE FROM admin_web_push_subscriptions WHERE id = ?', [subscription.id]).catch(() => undefined)
       return
     }
     try {
       await webpush.sendNotification(
-        { endpoint: subscription.endpoint, keys: subscription.keys } as PushSubscription,
+        { endpoint: subscription.endpoint, keys: { p256dh: subscription.p256dh, auth: subscription.auth_key } } as PushSubscription,
         JSON.stringify(message),
         { TTL: 60 * 60, urgency: 'high' },
       )
@@ -51,7 +52,7 @@ export async function sendAdminWebPushNotification(message: AdminWebPushMessage)
         ? Number(error.statusCode)
         : 0
       if (statusCode === 404 || statusCode === 410) {
-        await AdminWebPushSubscription.deleteOne({ _id: subscription._id }).catch(() => undefined)
+        await execute('DELETE FROM admin_web_push_subscriptions WHERE id = ?', [subscription.id]).catch(() => undefined)
       } else {
         console.error('Could not send an admin web push notification.', error)
       }

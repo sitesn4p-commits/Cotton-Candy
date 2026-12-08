@@ -1,16 +1,22 @@
 # Cotton Candy Event Deco
 
-Full-stack event styling and hire platform with a React + TypeScript client, Express API, MongoDB and Cloudinary uploads.
+Full-stack event styling and hire platform with a React + TypeScript client, Express/NodeJS API, MySQL and Cloudinary uploads.
 
 ## Run locally
 
-1. Copy `server/.env.example` to `server/.env` and add `MONGODB_URI`, `CLOUDINARY_URL`, `JWT_SECRET`, `ADMIN_EMAIL` and `ADMIN_PASSWORD`.
+1. Copy `server/.env.example` to `server/.env` and add `MYSQL_URL`, `CLOUDINARY_URL`, `JWT_SECRET`, `ADMIN_EMAIL` and `ADMIN_PASSWORD`.
 2. Copy `client/.env.example` to `client/.env` if the API is not hosted at `http://localhost:5000/api`.
-3. In MongoDB Atlas, add your current IP address in **Network Access** so the API can save requests and website content.
+3. Create the MySQL database and import `server/sql/schema.sql` so the API can save requests and website content.
 4. Run `npm install` from this folder.
 5. Run `npm run dev`.
 
 The customer site runs at `http://localhost:5173`. The private admin workspace is at `/manage-cotton-candy/sign-in`; it is intentionally not linked in the public site and uses the configured admin email and password.
+
+## Vercel + MySQL deployment
+
+The production path uses two Vercel projects: the `client` Vite website and the `server` Express/NodeJS API. Persistent
+data is stored in an external MySQL provider through `MYSQL_URL`; Vercel itself does not provide the MySQL database.
+Import `server/sql/schema.sql` and follow `docs/vercel-mysql-deployment.md` before deploying.
 
 ## Admin content
 
