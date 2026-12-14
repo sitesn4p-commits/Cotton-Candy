@@ -5,6 +5,7 @@ import { api, type Promotion } from '../lib/api'
 import { heroImageWidth, optimizedImageUrl } from '../lib/images'
 import { useAuth } from '../lib/useAuth'
 import { useFeedback } from './Feedback'
+import './footer-gifts.css'
 
 type Bloom = { id: number; x: number; y: number }
 
@@ -119,50 +120,6 @@ function SiteMotionEffects() {
       })
       card.appendChild(layer)
 
-      const footerInvitation = document.querySelector<HTMLElement>('.footer-invitation')
-      if (footerInvitation && !footerInvitation.querySelector('.footer-balloon-cover')) {
-        const cover = document.createElement('div')
-        cover.className = 'footer-balloon-cover'
-        cover.setAttribute('aria-hidden', 'true')
-        const colours = ['#ef9eb5', '#f1d36d', '#9fd5c5', '#bfa0d6', '#f2a57f', '#eea3b8']
-        const addBalloon = (index: number, left: number, top: number, size: number) => {
-          const balloon = document.createElement('span')
-          balloon.className = 'footer-cover-balloon'
-          balloon.style.setProperty('--footer-balloon-x', `${left}%`)
-          balloon.style.setProperty('--footer-balloon-y', `${top}%`)
-          balloon.style.setProperty('--footer-balloon-size', `${size}px`)
-          balloon.style.setProperty('--footer-balloon-colour', colours[index % colours.length])
-          balloon.style.setProperty('--footer-balloon-rotate', `${-12 + (index * 13) % 25}deg`)
-          balloon.style.setProperty('--footer-balloon-delay', `${-(index % 6) * .23}s`)
-          cover.appendChild(balloon)
-        }
-        Array.from({ length: 28 }, (_, index) => {
-          const column = index % 7
-          const row = Math.floor(index / 7)
-          addBalloon(index, 24 + column * 8.75 + ((index * 7) % 9 - 4), 5 + row * 25 + ((index * 11) % 8 - 4), 72 + (index * 9) % 17)
-        })
-        const sideBalloons = [
-          [2, 7, 70], [5, 40, 80], [10, 74, 67], [14, 18, 83], [18, 52, 76], [21, 80, 64],
-          [78, 10, 75], [83, 43, 82], [88, 76, 69], [92, 18, 80], [96, 54, 74], [99, 82, 63],
-        ]
-        sideBalloons.forEach(([left, top, size], index) => addBalloon(index + 28, left, top, size))
-        const scatter = (event: globalThis.PointerEvent) => {
-          const bounds = cover.getBoundingClientRect()
-          cover.querySelectorAll<HTMLElement>('.footer-cover-balloon').forEach((balloon) => {
-            const x = bounds.left + bounds.width * Number.parseFloat(balloon.style.getPropertyValue('--footer-balloon-x')) / 100
-            const y = bounds.top + bounds.height * Number.parseFloat(balloon.style.getPropertyValue('--footer-balloon-y')) / 100
-            const distance = Math.hypot(x - event.clientX, y - event.clientY) || 1
-            const strength = 120 + Math.max(0, 1 - distance / 430) ** 1.8 * 165
-            balloon.style.setProperty('--footer-scatter-x', `${(x - event.clientX) / distance * strength}px`)
-            balloon.style.setProperty('--footer-scatter-y', `${(y - event.clientY) / distance * strength}px`)
-          })
-        }
-        const settle = () => cover.querySelectorAll<HTMLElement>('.footer-cover-balloon').forEach((balloon) => { balloon.style.setProperty('--footer-scatter-x', '0px'); balloon.style.setProperty('--footer-scatter-y', '0px') })
-        footerInvitation.addEventListener('pointermove', scatter)
-        footerInvitation.addEventListener('pointerleave', settle)
-        footerInvitation.appendChild(cover)
-      }
-
       return () => { observer.disconnect(); layer.remove(); card.classList.remove('has-balloon-garland') }
     })
     return () => window.cancelAnimationFrame(frame)
@@ -198,7 +155,20 @@ function ScrollTopButton() {
 }
 
 function SiteFooter() {
-  return <footer className="site-footer"><section className="footer-invitation"><div className="footer-spark footer-spark-one">✦</div><div className="footer-spark footer-spark-two">✦</div><div className="footer-invitation-inner container"><p className="eyebrow">Your sweetest celebration starts here</p><h2>Let’s make your next<br /><em>moment unforgettable.</em></h2><NavLink className="button button-dark" to="/contact">Start your enquiry <span>↗</span></NavLink></div></section><div className="footer-top container"><div className="footer-brand"><NavLink className="brand" to="/"><span className="brand-mark">C</span><span>Cotton<br /><em>Candy</em></span></NavLink><p>Your Story Sweetly Styled across Melbourne</p><div className="social-links" aria-label="Follow Cotton Candy Event Deco"><a href="https://www.youtube.com/@cottoncandyeventdeco" target="_blank" rel="noreferrer" aria-label="YouTube"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.4 7.2a2.8 2.8 0 0 0-2-2C17.7 4.8 12 4.8s-5.7 0-7.4.4a2.8 2.8 0 0 0-2 2C2.2 9 2.2 12 2.2 12s0 3 .4 4.8a2.8 2.8 0 0 0 2 2c1.7.4 7.4.4 7.4.4s5.7 0 7.4-.4a2.8 2.8 0 0 0 2-2c.4-1.8.4-4.8.4-4.8s0-3-.4-4.8ZM9.7 15.1V8.9l5.3 3.1-5.3 3.1Z" /></svg></a><a href="https://www.tiktok.com/@cotton_candy_deco" target="_blank" rel="noreferrer" aria-label="TikTok"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.2 3c.3 2.2 1.5 3.7 3.7 4v3.1a7.2 7.2 0 0 1-3.7-1.2v6.6a5.6 5.6 0 1 1-4.8-5.5v3.1a2.5 2.5 0 1 0 1.7 2.4V3h3.1Z" /></svg></a><a href="https://www.facebook.com/CottonCandyEventDeco/" target="_blank" rel="noreferrer" aria-label="Facebook"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.8 21v-8h2.7l.4-3.1h-3.1V8c0-.9.3-1.5 1.6-1.5H17V3.7c-.4-.1-1.3-.2-2.4-.2-2.4 0-4.1 1.5-4.1 4.2v2.2H7.8V13h2.7v8h3.3Z" /></svg></a><a href="https://www.instagram.com/cottoncandy_event_deco/" target="_blank" rel="noreferrer" aria-label="Instagram"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.4" y="3.4" width="17.2" height="17.2" rx="4.5" /><circle cx="12" cy="12" r="4" /><circle cx="17.4" cy="6.7" r="1" className="social-dot" /></svg></a></div></div><div><p className="footer-heading">Explore</p><NavLink to="/about">About us</NavLink><NavLink to="/services">Services</NavLink><NavLink to="/hire">Hire collection</NavLink><NavLink to="/promotions">Promotions</NavLink></div><div><p className="footer-heading">More magic</p><NavLink to="/gallery/images">Gallery images</NavLink><NavLink to="/gallery/videos">Gallery videos</NavLink><NavLink to="/services-hire">Track a request</NavLink><NavLink to="/contact">Make an enquiry</NavLink></div><div className="footer-newsletter"><p className="footer-heading">A little bit of pretty</p><p>Occasional inspiration, new pieces and sweet event ideas.</p><NewsletterForm /></div></div><div className="footer-bottom container"><p>© 2026 Cotton Candy Event Deco</p><div><a href="/">Privacy</a><a href="/">Terms</a></div><p>Developed by <a href="https://sites-nap.vercel.app/" target="_blank" rel="noreferrer">Sitesnap</a></p></div></footer>
+  return <footer className="site-footer"><section className="footer-invitation"><div className="footer-spark footer-spark-one">✦</div><div className="footer-spark footer-spark-two">✦</div><div className="footer-invitation-inner container"><p className="eyebrow">Your sweetest celebration starts here</p><h2>Let’s make your next<br /><em>moment unforgettable.</em></h2><NavLink className="button button-dark" to="/contact">Start your enquiry <span>↗</span></NavLink></div><FooterGiftBoxes /></section><div className="footer-top container"><div className="footer-brand"><NavLink className="brand" to="/"><span className="brand-mark">C</span><span>Cotton<br /><em>Candy</em></span></NavLink><p>Your Story Sweetly Styled across Melbourne</p><div className="social-links" aria-label="Follow Cotton Candy Event Deco"><a href="https://www.youtube.com/@cottoncandyeventdeco" target="_blank" rel="noreferrer" aria-label="YouTube"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.4 7.2a2.8 2.8 0 0 0-2-2C17.7 4.8 12 4.8s-5.7 0-7.4.4a2.8 2.8 0 0 0-2 2C2.2 9 2.2 12 2.2 12s0 3 .4 4.8a2.8 2.8 0 0 0 2 2c1.7.4 7.4.4 7.4.4s5.7 0 7.4-.4a2.8 2.8 0 0 0 2-2c.4-1.8.4-4.8.4-4.8s0-3-.4-4.8ZM9.7 15.1V8.9l5.3 3.1-5.3 3.1Z" /></svg></a><a href="https://www.tiktok.com/@cotton_candy_deco" target="_blank" rel="noreferrer" aria-label="TikTok"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.2 3c.3 2.2 1.5 3.7 3.7 4v3.1a7.2 7.2 0 0 1-3.7-1.2v6.6a5.6 5.6 0 1 1-4.8-5.5v3.1a2.5 2.5 0 1 0 1.7 2.4V3h3.1Z" /></svg></a><a href="https://www.facebook.com/CottonCandyEventDeco/" target="_blank" rel="noreferrer" aria-label="Facebook"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.8 21v-8h2.7l.4-3.1h-3.1V8c0-.9.3-1.5 1.6-1.5H17V3.7c-.4-.1-1.3-.2-2.4-.2-2.4 0-4.1 1.5-4.1 4.2v2.2H7.8V13h2.7v8h3.3Z" /></svg></a><a href="https://www.instagram.com/cottoncandy_event_deco/" target="_blank" rel="noreferrer" aria-label="Instagram"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.4" y="3.4" width="17.2" height="17.2" rx="4.5" /><circle cx="12" cy="12" r="4" /><circle cx="17.4" cy="6.7" r="1" className="social-dot" /></svg></a></div></div><div><p className="footer-heading">Explore</p><NavLink to="/about">About us</NavLink><NavLink to="/services">Services</NavLink><NavLink to="/hire">Hire collection</NavLink><NavLink to="/promotions">Promotions</NavLink></div><div><p className="footer-heading">More magic</p><NavLink to="/gallery/images">Gallery images</NavLink><NavLink to="/gallery/videos">Gallery videos</NavLink><NavLink to="/services-hire">Track a request</NavLink><NavLink to="/contact">Make an enquiry</NavLink></div><div className="footer-newsletter"><p className="footer-heading">A little bit of pretty</p><p>Occasional inspiration, new pieces and sweet event ideas.</p><NewsletterForm /></div></div><div className="footer-bottom container"><p>© 2026 Cotton Candy Event Deco</p><div><a href="/">Privacy</a><a href="/">Terms</a></div><p>Developed by <a href="https://sites-nap.vercel.app/" target="_blank" rel="noreferrer">Sitesnap</a></p></div></footer>
+}
+
+function FooterGiftBoxes() {
+  return <div className="footer-gift-boxes" aria-hidden="true">
+    <div className="footer-gift-stack footer-gift-stack-left">
+      <div className="footer-gift-box footer-gift-box-small footer-gift-box-gold"><i className="footer-gift-lid" /><i className="footer-gift-ribbon" /><i className="footer-gift-bow"><em /></i></div>
+      <div className="footer-gift-box footer-gift-box-large footer-gift-box-rose"><i className="footer-gift-lid" /><i className="footer-gift-ribbon" /><i className="footer-gift-bow"><em /></i></div>
+    </div>
+    <div className="footer-gift-stack footer-gift-stack-right">
+      <div className="footer-gift-box footer-gift-box-medium footer-gift-box-sage"><i className="footer-gift-lid" /><i className="footer-gift-ribbon" /><i className="footer-gift-bow"><em /></i></div>
+      <div className="footer-gift-box footer-gift-box-large footer-gift-box-plum"><i className="footer-gift-lid" /><i className="footer-gift-ribbon" /><i className="footer-gift-bow"><em /></i></div>
+    </div>
+  </div>
 }
 
 function NewsletterForm() {

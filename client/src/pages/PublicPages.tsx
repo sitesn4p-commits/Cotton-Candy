@@ -25,6 +25,7 @@ function HeroBalloons() {
     const mediaQuery = window.matchMedia('(min-width: 801px) and (pointer: fine)')
     const layer = layerRef.current
     if (!mediaQuery.matches || !layer) return
+    const slider = layer.closest('.hero')?.querySelector<HTMLElement>('.hero-slider-card')
     const balloonStates = heroBalloons.flatMap((balloon, index) => {
       const node = balloonRefs.current[index]
       if (!node) return []
@@ -45,6 +46,13 @@ function HeroBalloons() {
       const elapsed = Math.min((timestamp - lastTimestamp) / 1000, .035)
       lastTimestamp = timestamp
       const bounds = layer.getBoundingClientRect()
+      const sliderBounds = slider?.getBoundingClientRect()
+      const sliderObstacle = sliderBounds ? {
+        left: sliderBounds.left - bounds.left - 6,
+        right: sliderBounds.right - bounds.left + 6,
+        top: sliderBounds.top - bounds.top - 6,
+        bottom: sliderBounds.bottom - bounds.top + 6,
+      } : null
       const pointerIsInside = pointerX >= bounds.left && pointerX <= bounds.right && pointerY >= bounds.top && pointerY <= bounds.bottom
       balloonStates.forEach((balloon) => {
         const centreX = bounds.left + balloon.left + balloon.width / 2
@@ -75,6 +83,7 @@ function HeroBalloons() {
         const maxTop = Math.max(0, bounds.height - balloon.height)
         if (balloon.left <= 0 || balloon.left >= maxLeft) { balloon.left = Math.min(maxLeft, Math.max(0, balloon.left)); balloon.velocityX = -balloon.velocityX * .83 }
         if (balloon.top <= 0 || balloon.top >= maxTop) { balloon.top = Math.min(maxTop, Math.max(0, balloon.top)); balloon.velocityY = -balloon.velocityY * .83 }
+
       })
       balloonStates.forEach((firstBalloon, firstIndex) => {
         balloonStates.slice(firstIndex + 1).forEach((secondBalloon, secondOffset) => {
@@ -101,6 +110,40 @@ function HeroBalloons() {
           secondBalloon.velocityY -= directionY * impulse
         })
       })
+      if (sliderObstacle) {
+        balloonStates.forEach((balloon) => {
+          const overlapsSlider = balloon.left < sliderObstacle.right
+            && balloon.left + balloon.width > sliderObstacle.left
+            && balloon.top < sliderObstacle.bottom
+            && balloon.top + balloon.height > sliderObstacle.top
+          if (!overlapsSlider) return
+
+          const maxLeft = Math.max(0, bounds.width - balloon.width)
+          const maxTop = Math.max(0, bounds.height - balloon.height)
+          const exits = [
+            { depth: balloon.left + balloon.width - sliderObstacle.left, side: 'left', position: sliderObstacle.left - balloon.width - 7, valid: sliderObstacle.left - balloon.width - 7 >= 0 },
+            { depth: sliderObstacle.right - balloon.left, side: 'right', position: sliderObstacle.right + 7, valid: sliderObstacle.right + 7 <= maxLeft },
+            { depth: balloon.top + balloon.height - sliderObstacle.top, side: 'top', position: sliderObstacle.top - balloon.height - 7, valid: sliderObstacle.top - balloon.height - 7 >= 0 },
+            { depth: sliderObstacle.bottom - balloon.top, side: 'bottom', position: sliderObstacle.bottom + 7, valid: sliderObstacle.bottom + 7 <= maxTop },
+          ].filter((exit) => exit.valid).sort((first, second) => first.depth - second.depth)
+          const collision = exits[0]
+          const bounce = .86
+
+          if (collision?.side === 'left') {
+            balloon.left = collision.position
+            balloon.velocityX = -Math.max(Math.abs(balloon.velocityX) * bounce, 18)
+          } else if (collision?.side === 'right') {
+            balloon.left = collision.position
+            balloon.velocityX = Math.max(Math.abs(balloon.velocityX) * bounce, 18)
+          } else if (collision?.side === 'top') {
+            balloon.top = collision.position
+            balloon.velocityY = -Math.max(Math.abs(balloon.velocityY) * bounce, 18)
+          } else if (collision?.side === 'bottom') {
+            balloon.top = collision.position
+            balloon.velocityY = Math.max(Math.abs(balloon.velocityY) * bounce, 18)
+          }
+        })
+      }
       balloonStates.forEach((balloon) => {
         balloon.node.style.setProperty('--balloon-auto-left', `${balloon.left}px`)
         balloon.node.style.setProperty('--balloon-auto-top', `${balloon.top}px`)

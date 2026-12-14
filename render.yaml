@@ -1,40 +1,5 @@
 services:
   - type: web
-    runtime: node
-    name: cotton-candy-event-deco-api
-    region: singapore
-    plan: free
-    buildCommand: npm ci --include=dev && npm run build --workspace server
-    startCommand: npm run start --workspace server
-    healthCheckPath: /api/health
-    autoDeployTrigger: commit
-    envVars:
-      - key: NODE_VERSION
-        value: 22
-      - key: NODE_ENV
-        value: production
-      - key: MYSQL_URL
-        sync: false
-      - key: CLOUDINARY_URL
-        sync: false
-      - key: JWT_SECRET
-        sync: false
-      - key: ADMIN_EMAIL
-        sync: false
-      - key: ADMIN_PASSWORD
-        sync: false
-      - key: CLIENT_URLS
-        sync: false
-      - key: ADMIN_CLIENT_URL
-        sync: false
-      - key: WEB_PUSH_PUBLIC_KEY
-        sync: false
-      - key: WEB_PUSH_PRIVATE_KEY
-        sync: false
-      - key: WEB_PUSH_SUBJECT
-        sync: false
-
-  - type: web
     runtime: static
     name: cotton-candy-event-deco-site
     buildCommand: npm ci && npm run build --workspace client
@@ -48,7 +13,9 @@ services:
       - key: NODE_VERSION
         value: 22
       - key: VITE_API_URL
-        sync: false
+        value: https://cotton-candy-event-deco-api.vercel.app/api
+      - key: VITE_WEBSITE_URL
+        value: https://cottoncandydeco.com.au
 
   - type: web
     runtime: static
@@ -64,6 +31,6 @@ services:
       - key: NODE_VERSION
         value: 22
       - key: VITE_API_URL
-        sync: false
+        value: https://cotton-candy-event-deco-api.vercel.app/api
       - key: VITE_APP_MODE
         value: admin

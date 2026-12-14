@@ -6,6 +6,73 @@ type CachedResponse = { expiresAt: number; value: unknown }
 const publicResponseCache = new Map<string, CachedResponse>()
 const publicResponseRequests = new Map<string, Promise<unknown>>()
 
+type UploadFolderKey = 'offering' | 'gallery' | 'promotion' | 'home' | 'homeSlider' | 'pageArtwork'
+type UploadResourceType = 'image' | 'video'
+type DirectUploadAsset = { field: string; url: string; publicId: string; resourceType: UploadResourceType }
+type UploadSignature = { cloudName: string; apiKey: string; folder: string; publicId: string; resourceType: UploadResourceType; timestamp: number; overwrite: false; signature: string }
+
+function uploadFolderForField(field: string): UploadFolderKey | null {
+  if (field === 'image') return 'offering'
+  if (field === 'media') return 'gallery'
+  if (field === 'desktopImage' || field === 'mobileImage') return 'promotion'
+  if (field === 'heroSlides') return 'homeSlider'
+  if (['heroMain', 'heroSmall', 'introMain', 'introSmall'].includes(field)) return 'home'
+  if (['aboutHero', 'aboutStory', 'aboutFinishing', 'galleryHero', 'bookingsHero'].includes(field)) return 'pageArtwork'
+  return null
+}
+
+async function uploadAdminFile(file: File, field: string, folder: UploadFolderKey, resourceType: UploadResourceType, token: string): Promise<DirectUploadAsset> {
+  if (file.size > 25 * 1024 * 1024) throw new Error('Choose a file smaller than 25 MB.')
+  const signature = await request<UploadSignature>('/admin/cloudinary-upload-signature', { method: 'POST', body: { folder, resourceType }, token })
+  const form = new FormData()
+  form.append('file', file)
+  form.append('api_key', signature.apiKey)
+  form.append('timestamp', String(signature.timestamp))
+  form.append('signature', signature.signature)
+  form.append('folder', signature.folder)
+  form.append('public_id', signature.publicId)
+  form.append('overwrite', String(signature.overwrite))
+
+  const response = await fetch(`https://api.cloudinary.com/v1_1/${encodeURIComponent(signature.cloudName)}/${resourceType}/upload`, { method: 'POST', body: form })
+  const payload = await response.json().catch(() => null) as { secure_url?: string; public_id?: string; error?: { message?: string } } | null
+  if (!response.ok || !payload?.secure_url || !payload.public_id) throw new Error(payload?.error?.message || 'Unable to upload this file. Please try again.')
+  return { field, url: payload.secure_url, publicId: payload.public_id, resourceType }
+}
+
+async function prepareAdminForm(token: string, form: FormData): Promise<Record<string, unknown>> {
+  const payload: Record<string, unknown> = {}
+  const files: Array<{ field: string; file: File; folder: UploadFolderKey; resourceType: UploadResourceType }> = []
+
+  for (const [field, value] of form.entries()) {
+    if (value instanceof File) {
+      if (!value.name) continue
+      const folder = uploadFolderForField(field)
+      if (!folder) throw new Error('This upload field is not supported.')
+      const resourceType = value.type.startsWith('video/') ? 'video' : value.type.startsWith('image/') ? 'image' : null
+      if (!resourceType) throw new Error('Choose an image or video file.')
+      const expectedType = field === 'media' && form.get('kind') === 'video' ? 'video' : 'image'
+      if (resourceType !== expectedType) throw new Error(`Choose ${expectedType} files for this field.`)
+      files.push({ field, file: value, folder, resourceType })
+      continue
+    }
+
+    const textValue = String(value)
+    if (Object.hasOwn(payload, field)) {
+      const current = payload[field]
+      payload[field] = Array.isArray(current) ? [...current, textValue] : [current, textValue]
+    } else payload[field] = textValue
+  }
+
+  const uploads: DirectUploadAsset[] = []
+  for (const file of files) uploads.push(await uploadAdminFile(file.file, file.field, file.folder, file.resourceType, token))
+  if (uploads.length) payload.cloudinaryUploads = uploads
+  return payload
+}
+
+function requestWithAdminUploads<T>(path: string, method: string, token: string, form: FormData): Promise<T> {
+  return prepareAdminForm(token, form).then((body) => request<T>(path, { method, body, token }))
+}
+
 async function request<T>(path: string, options: ApiOptions = {}): Promise<T> {
   const { token, body, headers, ...init } = options
   const isFormData = body instanceof FormData
@@ -85,8 +152,8 @@ export const api = {
   updateCategory: (token: string, categoryId: string, body: Record<string, unknown>) => request<Category>(`/admin/categories/${categoryId}`, { method: 'PATCH', body, token }),
   deleteCategory: (token: string, categoryId: string) => request<void>(`/admin/categories/${categoryId}`, { method: 'DELETE', token }),
   adminOfferings: (token: string, type?: CollectionType) => request<Offering[]>(`/admin/offerings${type ? `?type=${type}` : ''}`, { token }),
-  createOffering: (token: string, form: FormData) => request<Offering>('/admin/offerings', { method: 'POST', body: form, token }),
-  updateOffering: (token: string, offeringId: string, form: FormData) => request<Offering>(`/admin/offerings/${offeringId}`, { method: 'PATCH', body: form, token }),
+  createOffering: (token: string, form: FormData) => requestWithAdminUploads<Offering>('/admin/offerings', 'POST', token, form),
+  updateOffering: (token: string, offeringId: string, form: FormData) => requestWithAdminUploads<Offering>(`/admin/offerings/${offeringId}`, 'PATCH', token, form),
   deleteOffering: (token: string, offeringId: string) => request<void>(`/admin/offerings/${offeringId}`, { method: 'DELETE', token }),
   adminServiceRequests: (token: string, status?: RequestStatus) => request<ServiceRequest[]>(`/admin/service-requests${status ? `?status=${status}` : ''}`, { token }),
   updateServiceRequestStatus: (token: string, requestId: string, status: RequestStatus) => request<ServiceRequest>(`/admin/service-requests/${requestId}/status`, { method: 'PATCH', body: { status }, token }),
@@ -104,15 +171,15 @@ export const api = {
   markMessageRead: (token: string, messageId: string, read: boolean) => request<ContactMessage>(`/admin/messages/${messageId}/read`, { method: 'PATCH', body: { read }, token }),
   deleteMessage: (token: string, messageId: string) => request<void>(`/admin/messages/${messageId}`, { method: 'DELETE', token }),
   adminMedia: (token: string, kind?: 'image' | 'video') => request<MediaAsset[]>(`/admin/media${kind ? `?kind=${kind}` : ''}`, { token }),
-  createMedia: (token: string, form: FormData) => request<MediaAsset[]>('/admin/media', { method: 'POST', body: form, token }),
+  createMedia: (token: string, form: FormData) => requestWithAdminUploads<MediaAsset[]>('/admin/media', 'POST', token, form),
   updateMediaGroup: (token: string, mediaIds: string[], body: { title: string; category: string }) => request<MediaAsset[]>('/admin/media/group', { method: 'PATCH', body: { ...body, mediaIds }, token }),
   deleteMedia: (token: string, mediaId: string) => request<void>(`/admin/media/${mediaId}`, { method: 'DELETE', token }),
   adminPromotions: (token: string) => request<Promotion[]>('/admin/promotions', { token }),
-  createPromotion: (token: string, form: FormData) => request<Promotion>('/admin/promotions', { method: 'POST', body: form, token }),
-  updatePromotion: (token: string, promotionId: string, form: FormData) => request<Promotion>(`/admin/promotions/${promotionId}`, { method: 'PATCH', body: form, token }),
+  createPromotion: (token: string, form: FormData) => requestWithAdminUploads<Promotion>('/admin/promotions', 'POST', token, form),
+  updatePromotion: (token: string, promotionId: string, form: FormData) => requestWithAdminUploads<Promotion>(`/admin/promotions/${promotionId}`, 'PATCH', token, form),
   deletePromotion: (token: string, promotionId: string) => request<void>(`/admin/promotions/${promotionId}`, { method: 'DELETE', token }),
   adminHomeContent: (token: string) => request<HomeContent>('/admin/home-content', { token }),
-  updateHomeContent: (token: string, form: FormData) => request<HomeContent>('/admin/home-content', { method: 'PATCH', body: form, token }),
+  updateHomeContent: (token: string, form: FormData) => requestWithAdminUploads<HomeContent>('/admin/home-content', 'PATCH', token, form),
   adminPageArtwork: (token: string) => request<HomeContent>('/admin/page-artwork', { token }),
-  updatePageArtwork: (token: string, form: FormData) => request<HomeContent>('/admin/page-artwork', { method: 'PATCH', body: form, token }),
+  updatePageArtwork: (token: string, form: FormData) => requestWithAdminUploads<HomeContent>('/admin/page-artwork', 'PATCH', token, form),
 }

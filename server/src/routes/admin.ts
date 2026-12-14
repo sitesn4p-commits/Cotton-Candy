@@ -3,7 +3,7 @@ import { execute, query, queryOne } from '../database.js'
 import { booleanValue, mapCategory, mapContact, mapMedia, mapNotification, mapOffering, mapPromotion, mapServiceRequest, mapSettings, settingsRow } from '../data.js'
 import { requireAdmin, requireAuth } from '../middleware/auth.js'
 import { upload } from '../middleware/upload.js'
-import { removeAsset, uploadAsset } from '../services/cloudinary.js'
+import { createClientUploadSignature, parseDirectUploadAssets, removeAsset, uploadAsset } from '../services/cloudinary.js'
 import { sendActivationEmail, sendCompletionEmail, sendPromotionEmail } from '../services/email.js'
 import { sendAdminWebPushNotification } from '../services/webPushNotifications.js'
 
@@ -11,6 +11,10 @@ const router = Router()
 router.use(requireAuth, requireAdmin)
 
 const categoryJoin = 'SELECT o.*, c.name AS category_name, c.slug AS category_slug, c.type AS category_type, c.description AS category_description, c.active AS category_active FROM offerings o JOIN categories c ON c.id = o.category_id'
+
+router.post('/cloudinary-upload-signature', (req, res, next) => {
+  try { return res.json(createClientUploadSignature(req.body.folder, req.body.resourceType)) } catch (error) { return next(error) }
+})
 
 router.post('/web-push-subscriptions', async (req, res, next) => {
   try {
@@ -154,12 +158,17 @@ router.get('/media', async (req, res, next) => {
 
 router.post('/media', upload.array('media', 12), async (req, res, next) => {
   try {
-    const kind = String(req.body.kind || ''); const title = String(req.body.title || '').trim(); const category = String(req.body.category || 'celebrations').trim(); const youtubeUrl = youtubeEmbedUrl(String(req.body.youtubeUrl || '').trim()); const files = (Array.isArray(req.files) ? req.files : []) as Express.Multer.File[]
+    const kind = String(req.body.kind || ''); const title = String(req.body.title || '').trim(); const category = String(req.body.category || 'celebrations').trim(); const youtubeUrl = youtubeEmbedUrl(String(req.body.youtubeUrl || '').trim()); const files = (Array.isArray(req.files) ? req.files : []) as Express.Multer.File[]; const directAssets = parseDirectUploadAssets(req.body.cloudinaryUploads, ['media'])
     if (!title || !['image', 'video'].includes(kind)) return res.status(400).json({ message: 'Add a title and media type.' })
     if (youtubeUrl && kind !== 'video') return res.status(400).json({ message: 'YouTube links can only be added to gallery videos.' })
-    if (youtubeUrl && files.length) return res.status(400).json({ message: 'Choose either a video upload or a YouTube link.' })
-    if (!youtubeUrl && !files.length) return res.status(400).json({ message: kind === 'video' ? 'Upload a video file or add a YouTube link.' : 'Upload at least one image file.' })
-    const urls: Array<{ url: string; source: 'youtube' | 'upload'; publicId?: string }> = youtubeUrl ? [{ url: youtubeUrl, source: 'youtube' }] : await Promise.all(files.map(async (file) => { if (!file.mimetype.startsWith(`${kind}/`)) throw new Error(`Please upload ${kind} files only.`); const asset = await uploadAsset(file, `cotton-candy/gallery/${kind}s`); return { url: asset.secure_url, source: 'upload' as const, publicId: asset.public_id } }))
+    if (youtubeUrl && (files.length || directAssets.length)) return res.status(400).json({ message: 'Choose either a video upload or a YouTube link.' })
+    if (!youtubeUrl && !files.length && !directAssets.length) return res.status(400).json({ message: kind === 'video' ? 'Upload a video file or add a YouTube link.' : 'Upload at least one image file.' })
+    const directMedia = directAssets.map((asset) => {
+      if (asset.resourceType !== kind) throw Object.assign(new Error(`Please upload ${kind} files only.`), { status: 400 })
+      return { url: asset.url, source: 'upload' as const, publicId: asset.publicId }
+    })
+    const legacyMedia = await Promise.all(files.map(async (file) => { if (!file.mimetype.startsWith(`${kind}/`)) throw new Error(`Please upload ${kind} files only.`); const asset = await uploadAsset(file, `cotton-candy/gallery/${kind}s`); return { url: asset.secure_url, source: 'upload' as const, publicId: asset.public_id } }))
+    const urls: Array<{ url: string; source: 'youtube' | 'upload'; publicId?: string }> = youtubeUrl ? [{ url: youtubeUrl, source: 'youtube' }] : [...directMedia, ...legacyMedia]
     const created = []
     for (const item of urls) { const result = await execute('INSERT INTO media_assets (title, kind, category, url, source, public_id) VALUES (?, ?, ?, ?, ?, ?)', [title, kind, category || 'celebrations', item.url, item.source, item.publicId || '']); created.push(mapMedia(await queryOne('SELECT * FROM media_assets WHERE id = ?', [result.insertId]))) }
     return res.status(201).json(created)
@@ -211,10 +220,14 @@ async function saveOffering(req: Request, id?: string) {
   if (id && !existing) throw Object.assign(new Error('Offering not found.'), { status: 404 })
   const type = String(req.body.type || existing?.type || ''); const categoryId = Number(req.body.category || req.body.categoryId || existing?.category_id); const name = String(req.body.name || existing?.name || '').trim()
   if (!name || !['service', 'hire'].includes(type) || !categoryId) throw Object.assign(new Error('Add an item name, type and category.'), { status: 400 })
-  const file = req.file as Express.Multer.File | undefined; let imageUrl = existing?.image_url || String(req.body.imageUrl || ''); let imagePublicId = existing?.image_public_id || ''
-  if (file) { const asset = await uploadAsset(file, 'cotton-candy/offerings'); imageUrl = asset.secure_url; imagePublicId = asset.public_id; if (existing?.image_public_id) await removeAsset(existing.image_public_id) }
+  const file = req.file as Express.Multer.File | undefined; const directImage = parseDirectUploadAssets(req.body.cloudinaryUploads, ['image'])[0]; let imageUrl = existing?.image_url || String(req.body.imageUrl || ''); let imagePublicId = existing?.image_public_id || ''
+  if (directImage && directImage.resourceType !== 'image') throw Object.assign(new Error('Please upload an image file.'), { status: 400 })
+  if (directImage && file) throw Object.assign(new Error('Upload one image at a time.'), { status: 400 })
+  if (directImage) { imageUrl = directImage.url; imagePublicId = directImage.publicId }
+  else if (file) { const asset = await uploadAsset(file, 'cotton-candy/offerings'); imageUrl = asset.secure_url; imagePublicId = asset.public_id }
   const availability = ['available', 'limited', 'unavailable'].includes(String(req.body.availability || existing?.availability)) ? String(req.body.availability || existing?.availability) : 'available'; const values = [name, type, categoryId, String(req.body.description || existing?.description || '').trim(), Math.max(0, Number(req.body.price || existing?.price || 0)), availability, booleanValue(req.body.featured, Boolean(existing?.featured)) ? 1 : 0, booleanValue(req.body.active, existing ? Boolean(existing.active) : true) ? 1 : 0, imageUrl, imagePublicId]
   const result = id ? await execute('UPDATE offerings SET name = ?, type = ?, category_id = ?, description = ?, price = ?, availability = ?, featured = ?, active = ?, image_url = ?, image_public_id = ? WHERE id = ?', [...values, id]) : await execute('INSERT INTO offerings (name, type, category_id, description, price, availability, featured, active, image_url, image_public_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', values)
+  if (existing?.image_public_id && existing.image_public_id !== imagePublicId) await removeAsset(existing.image_public_id)
   return mapOffering(await queryOne(`${categoryJoin} WHERE o.id = ?`, [id || result.insertId]))
 }
 
@@ -240,30 +253,47 @@ async function sendPromotion(id: string, body: Record<string, any>) {
 
 async function savePromotion(req: Request, id?: string) {
   const existing = id ? await queryOne('SELECT * FROM promotions WHERE id = ?', [id]) : null; if (id && !existing) throw Object.assign(new Error('Promotion not found.'), { status: 404 })
-  const files = (req.files || {}) as Record<string, Express.Multer.File[]>; let desktop = existing?.desktop_image_url || String(req.body.desktopImageUrl || ''); let mobile = existing?.mobile_image_url || String(req.body.mobileImageUrl || desktop); let desktopPublicId = existing?.desktop_image_public_id || ''; let mobilePublicId = existing?.mobile_image_public_id || ''
-  if (files.desktopImage?.[0]) { const asset = await uploadAsset(files.desktopImage[0], 'cotton-candy/promotions'); desktop = asset.secure_url; desktopPublicId = asset.public_id; if (existing?.desktop_image_public_id) await removeAsset(existing.desktop_image_public_id) }
-  if (files.mobileImage?.[0]) { const asset = await uploadAsset(files.mobileImage[0], 'cotton-candy/promotions'); mobile = asset.secure_url; mobilePublicId = asset.public_id; if (existing?.mobile_image_public_id) await removeAsset(existing.mobile_image_public_id) }
+  const files = (req.files || {}) as Record<string, Express.Multer.File[]>; const directAssets = parseDirectUploadAssets(req.body.cloudinaryUploads, ['desktopImage', 'mobileImage']); let desktop = existing?.desktop_image_url || String(req.body.desktopImageUrl || ''); let mobile = existing?.mobile_image_url || String(req.body.mobileImageUrl || desktop); let desktopPublicId = existing?.desktop_image_public_id || ''; let mobilePublicId = existing?.mobile_image_public_id || ''
+  const directDesktop = directAssets.find((asset) => asset.field === 'desktopImage'); const directMobile = directAssets.find((asset) => asset.field === 'mobileImage')
+  if (directAssets.some((asset) => asset.resourceType !== 'image')) throw Object.assign(new Error('Promotion artwork must be image files.'), { status: 400 })
+  if (directDesktop && files.desktopImage?.[0] || directMobile && files.mobileImage?.[0]) throw Object.assign(new Error('Upload one image per promotion field.'), { status: 400 })
+  if (directDesktop) { desktop = directDesktop.url; desktopPublicId = directDesktop.publicId }
+  else if (files.desktopImage?.[0]) { const asset = await uploadAsset(files.desktopImage[0], 'cotton-candy/promotions'); desktop = asset.secure_url; desktopPublicId = asset.public_id }
+  if (directMobile) { mobile = directMobile.url; mobilePublicId = directMobile.publicId }
+  else if (files.mobileImage?.[0]) { const asset = await uploadAsset(files.mobileImage[0], 'cotton-candy/promotions'); mobile = asset.secure_url; mobilePublicId = asset.public_id }
   const appliesTo = ['all', 'service', 'hire'].includes(String(req.body.appliesTo || existing?.applies_to)) ? String(req.body.appliesTo || existing?.applies_to) : 'all'; const showOnLoad = booleanValue(req.body.showOnLoad, Boolean(existing?.show_on_load)); if (showOnLoad) await execute('UPDATE promotions SET show_on_load = 0')
   const values = [String(req.body.title || existing?.title || '').trim(), String(req.body.description ?? existing?.description ?? '').trim(), desktop, desktopPublicId, mobile, mobilePublicId, Math.min(100, Math.max(0, Number(req.body.discountPercent ?? existing?.discount_percent ?? 0))), appliesTo, booleanValue(req.body.enabled, existing ? Boolean(existing.enabled) : true) ? 1 : 0, showOnLoad ? 1 : 0]
   if (!values[0] || !values[1]) throw Object.assign(new Error('Add a promotion title and description.'), { status: 400 })
   const result = id ? await execute('UPDATE promotions SET title = ?, description = ?, desktop_image_url = ?, desktop_image_public_id = ?, mobile_image_url = ?, mobile_image_public_id = ?, discount_percent = ?, applies_to = ?, enabled = ?, show_on_load = ? WHERE id = ?', [...values, id]) : await execute('INSERT INTO promotions (title, description, desktop_image_url, desktop_image_public_id, mobile_image_url, mobile_image_public_id, discount_percent, applies_to, enabled, show_on_load) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', values)
+  if (existing?.desktop_image_public_id && existing.desktop_image_public_id !== desktopPublicId) await removeAsset(existing.desktop_image_public_id)
+  if (existing?.mobile_image_public_id && existing.mobile_image_public_id !== mobilePublicId) await removeAsset(existing.mobile_image_public_id)
   return mapPromotion(await queryOne('SELECT * FROM promotions WHERE id = ?', [id || result.insertId]))
 }
 
 async function saveHomeContent(req: Request) {
-  const current = await settingsRow(); const files = (req.files || {}) as Record<string, Express.Multer.File[]>; let slides: Array<{ url: string; publicId?: string }> = []; try { slides = JSON.parse(current.hero_slides_json || '[]') as Array<{ url: string; publicId?: string }> } catch { slides = [] }
+  const current = await settingsRow(); const files = (req.files || {}) as Record<string, Express.Multer.File[]>; const directAssets = parseDirectUploadAssets(req.body.cloudinaryUploads, ['heroSlides', 'heroMain', 'heroSmall', 'introMain', 'introSmall']); if (directAssets.some((asset) => asset.resourceType !== 'image')) throw Object.assign(new Error('Home page artwork must be image files.'), { status: 400 }); let slides: Array<{ url: string; publicId?: string }> = []; try { slides = JSON.parse(current.hero_slides_json || '[]') as Array<{ url: string; publicId?: string }> } catch { slides = [] }
   const removeUrl = String(req.body.removeHeroSlideUrl || '').trim(); if (removeUrl) slides = slides.filter((slide) => slide.url !== removeUrl)
+  const directSlides = directAssets.filter((asset) => asset.field === 'heroSlides').map((asset) => ({ url: asset.url, publicId: asset.publicId }))
+  if (directSlides.length) slides.push(...directSlides)
   if (files.heroSlides?.length) { const assets = await Promise.all(files.heroSlides.map((file) => uploadAsset(file, 'cotton-candy/home-slider'))); slides.push(...assets.map((asset) => ({ url: asset.secure_url, publicId: asset.public_id }))) }
   if (slides.length > 10) throw Object.assign(new Error('Keep the hero slider to 10 images or fewer.'), { status: 400 })
-  const uploadOne = async (name: string) => files[name]?.[0] ? uploadAsset(files[name][0], 'cotton-candy/home') : null
+  const uploadOne = async (name: string) => {
+    const directAsset = directAssets.find((asset) => asset.field === name)
+    if (directAsset) return { secure_url: directAsset.url, public_id: directAsset.publicId }
+    return files[name]?.[0] ? uploadAsset(files[name][0], 'cotton-candy/home') : null
+  }
   const heroMain = await uploadOne('heroMain'); const heroSmall = await uploadOne('heroSmall'); const introMain = await uploadOne('introMain'); const introSmall = await uploadOne('introSmall')
   await execute('UPDATE site_settings SET hero_slides_json = ?, hero_main_url = COALESCE(NULLIF(?, \'\'), hero_main_url), hero_small_url = COALESCE(NULLIF(?, \'\'), hero_small_url), intro_main_url = COALESCE(NULLIF(?, \'\'), intro_main_url), intro_small_url = COALESCE(NULLIF(?, \'\'), intro_small_url) WHERE id = 1', [JSON.stringify(slides), heroMain?.secure_url || '', heroSmall?.secure_url || '', introMain?.secure_url || '', introSmall?.secure_url || ''])
   return mapSettings(await settingsRow())
 }
 
 async function savePageArtwork(req: Request) {
-  const files = (req.files || {}) as Record<string, Express.Multer.File[]>; const fields: Record<string, string> = { aboutHero: 'about_hero_url', aboutStory: 'about_story_url', aboutFinishing: 'about_finishing_url', galleryHero: 'gallery_hero_url', bookingsHero: 'bookings_hero_url' }; const updates: string[] = []; const values: string[] = []
-  for (const [input, column] of Object.entries(fields)) { if (!files[input]?.[0]) continue; const asset = await uploadAsset(files[input][0], 'cotton-candy/page-artwork'); updates.push(`${column} = ?`); values.push(asset.secure_url) }
+  const files = (req.files || {}) as Record<string, Express.Multer.File[]>; const fields: Record<string, string> = { aboutHero: 'about_hero_url', aboutStory: 'about_story_url', aboutFinishing: 'about_finishing_url', galleryHero: 'gallery_hero_url', bookingsHero: 'bookings_hero_url' }; const directAssets = parseDirectUploadAssets(req.body.cloudinaryUploads, Object.keys(fields)); if (directAssets.some((asset) => asset.resourceType !== 'image')) throw Object.assign(new Error('Page artwork must be image files.'), { status: 400 }); const directByField = new Map(directAssets.map((asset) => [asset.field, asset])); const updates: string[] = []; const values: string[] = []
+  for (const [input, column] of Object.entries(fields)) {
+    const directAsset = directByField.get(input)
+    if (directAsset) { updates.push(`${column} = ?`); values.push(directAsset.url); continue }
+    if (files[input]?.[0]) { const asset = await uploadAsset(files[input][0], 'cotton-candy/page-artwork'); updates.push(`${column} = ?`); values.push(asset.secure_url) }
+  }
   if (!updates.length) throw Object.assign(new Error('Choose at least one image to update.'), { status: 400 })
   await execute(`UPDATE site_settings SET ${updates.join(', ')} WHERE id = 1`, values)
   return mapSettings(await settingsRow())
