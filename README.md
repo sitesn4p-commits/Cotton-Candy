@@ -12,13 +12,12 @@ Full-stack event styling and hire platform with a React + TypeScript client, Exp
 
 The customer site runs at `http://localhost:5173`. The private admin workspace is at `/manage-cotton-candy/sign-in`; it is intentionally not linked in the public site and uses the configured admin email and password.
 
-## Vercel API and Render static-site deployment
+## Vercel deployment
 
-The production architecture deploys the Express/NodeJS API from `server` to Vercel. Render hosts the public Vite
-website and the dedicated admin workspace as separate free static sites. The website domain is
-`https://cottoncandydeco.com.au`. Persistent data uses a MySQL-compatible TiDB Cloud Starter cluster through
-`MYSQL_URL`; import `server/sql/schema.sql` into the cluster. Follow `docs/vercel-mysql-deployment.md` for deployment
-and environment setup.
+The production architecture uses Vercel for all three applications: the Express/NodeJS API from `server`, the public
+Vite website, and the dedicated admin workspace. The public website uses `https://cottoncandydeco.com.au`. Persistent
+data uses a MySQL-compatible TiDB Cloud Starter cluster through `MYSQL_URL`; import `server/sql/schema.sql` into the
+cluster. Follow `docs/vercel-mysql-deployment.md` for project, environment, database, and domain setup.
 
 ## Admin content
 

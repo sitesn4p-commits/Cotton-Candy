@@ -1,69 +1,108 @@
-# Cotton Candy deployment
+# Vercel deployment
 
-Deploy the Express API as a Vercel project and deploy the public website and admin workspace as separate Render static sites. MySQL-compatible persistent data is hosted separately on TiDB Cloud Starter.
+Deploy the API, public website, and admin workspace as three Vercel projects connected to the same GitHub repository.
+The API and both frontend projects deploy independently from the `main` branch. MySQL-compatible data is hosted on
+TiDB Cloud Starter, and uploaded media is stored in Cloudinary.
 
 ## Architecture
 
 ```text
-Public website     -> Render static site -> cottoncandydeco.com.au
-Admin workspace    -> Render static site -> private admin route on its onrender.com URL
-Express API        -> Vercel Node.js Function
+Public website      -> Vercel static deployment -> https://cottoncandydeco.com.au
+Admin workspace     -> Vercel static deployment -> dedicated .vercel.app URL
+Express API         -> Vercel Node.js Function  -> https://cotton-candy-event-deco-api.vercel.app
 MySQL-compatible DB -> TiDB Cloud Starter
-Uploaded media     -> Cloudinary
+Uploaded media      -> Cloudinary
 ```
-
-Render static sites are free on the Hobby plan. The Vercel project uses the `server` directory as its Root Directory; Vercel detects `server/src/index.ts` as an Express application. The API's Vercel config selects the Singapore function region (`sin1`) to keep it near the database and visitors. Do not use the former Vercel multi-service configuration.
 
 ## Create the database
 
 1. Create a MySQL-compatible Starter cluster in TiDB Cloud.
 2. Import `server/sql/schema.sql` in the cluster's SQL editor.
-3. Copy the cluster connection details into the Vercel API project's `MYSQL_URL` environment variable. Keep the password private and do not add it to source control.
-4. Use the TLS-enabled connection string supplied by TiDB Cloud. The API enables verified TLS automatically for TiDB Cloud endpoints.
+3. Copy the TLS-enabled connection string into the API project's `MYSQL_URL` environment variable. Keep the password
+   private and never add it to source control.
+4. The API enables verified TLS automatically for TiDB Cloud endpoints.
 
-The free Starter plan currently includes up to 5 GiB of row storage, 5 GiB of columnar storage, and 50 million Request Units (RUs) per month. When a free quota is exceeded, new connections can be rejected until the quota resets or the plan changes. Check the provider's current limits before launch.
+Check TiDB Cloud's current free-tier quotas before launch. The database is an external service; Vercel does not host
+the MySQL data.
 
-## Deploy the API on Vercel
+## Create the API project
 
-Import this repository as a new Vercel project and configure:
+Import the repository into Vercel and create a project with:
 
+- Project name: `cotton-candy-event-deco-api`
 - Root Directory: `server`
-- Framework preset: Express (or let Vercel detect it)
 - Production branch: `main`
+- Region: Singapore (`sin1`), configured in `server/vercel.json`
 
-Set these Production environment variables in Vercel:
+Add these Production environment variables in the API project:
 
 ```text
 MYSQL_URL=<TiDB TLS connection string>
 JWT_SECRET=<long random secret>
 ADMIN_EMAIL=<administrator email>
 ADMIN_PASSWORD=<administrator password>
-CLIENT_URLS=https://cottoncandydeco.com.au,https://www.cottoncandydeco.com.au,https://<public-site>.onrender.com
-ADMIN_CLIENT_URL=https://<admin-site>.onrender.com
+CLIENT_URLS=https://cottoncandydeco.com.au,https://www.cottoncandydeco.com.au,https://<admin-project>.vercel.app
+ADMIN_CLIENT_URL=https://<admin-project>.vercel.app
 WEBSITE_URL=https://cottoncandydeco.com.au
 CLOUDINARY_URL=<Cloudinary URL>
 ```
 
-`CLOUDINARY_URL` is required for admin image and video uploads. Admin uploads use short-lived, server-signed Cloudinary requests so the media file goes directly from the browser to Cloudinary instead of through the Vercel Function request-size limit.
+`CLOUDINARY_URL` is required for admin image and video uploads. Uploads use a short-lived server signature and send
+media directly from the browser to Cloudinary, avoiding the Vercel Function request-size limit.
 
-Add `RESEND_API_KEY` and `EMAIL_FROM` if email notifications are required. Add the Web Push VAPID variables if admin push notifications are required. These are optional integrations; database, JWT, admin credentials, and Cloudinary are needed for a fully working admin workspace.
+Add `RESEND_API_KEY` and `EMAIL_FROM` if email notifications are required. Add the Web Push VAPID variables if admin
+push notifications are required.
 
-The configured API production URL is `https://cotton-candy-event-deco-api.vercel.app/api`.
+## Create the public website project
 
-## Deploy the static sites on Render
+Import the same GitHub repository again and configure:
 
-Create a Render Blueprint from this repository's `render.yaml`. It declares two free static sites:
+- Project name: `cotton-candy-event-deco-site`
+- Root Directory: repository root (`.`)
+- Build Command: `npm run build --workspace client`
+- Output Directory: `client/dist`
+- Production branch: `main`
+- Production environment variables:
 
-- `cotton-candy-event-deco-site` builds the public website.
-- `cotton-candy-event-deco-admin` builds the dedicated admin application.
+```text
+VITE_API_URL=https://cotton-candy-event-deco-api.vercel.app/api
+VITE_WEBSITE_URL=https://cottoncandydeco.com.au
+```
 
-The public and admin static sites both point `VITE_API_URL` to `https://cotton-candy-event-deco-api.vercel.app/api` in `render.yaml`.
+The repository-root `vercel.json` rewrites SPA routes to `index.html`, so direct links and refreshes on public pages
+continue to work.
 
-Add `cottoncandydeco.com.au` as the custom domain on the public Render static site. The domain's current DNS records already point the root domain and `www` to the public Render site; keep the existing MX and TXT email records. Do not point the domain to the API or admin site.
+## Create the admin project
 
-## Verify the deployment
+Import the same GitHub repository a third time and configure:
 
-1. Open `https://<vercel-api>.vercel.app/api/health`; it should report an available MySQL connection.
-2. Open `https://cottoncandydeco.com.au` and verify the public pages and API-backed content.
-3. Open the admin site's Render URL and sign in using the API environment credentials.
-4. Verify booking/contact writes, admin data, and media uploads. Email and push notifications require their optional provider credentials.
+- Project name: `cotton-candy-event-deco-admin`
+- Root Directory: repository root (`.`)
+- Build Command: `npm run build:admin --workspace client`
+- Output Directory: `client/dist`
+- Production branch: `main`
+- Production environment variables:
+
+```text
+VITE_API_URL=https://cotton-candy-event-deco-api.vercel.app/api
+VITE_APP_MODE=admin
+VITE_WEBSITE_URL=https://cottoncandydeco.com.au
+```
+
+Use the admin project's generated `.vercel.app` URL as `ADMIN_CLIENT_URL` and add it to the API's `CLIENT_URLS`. The
+admin is a separate frontend deployment; admin data and actions remain protected by API authentication.
+
+## Connect the custom domain
+
+Add `cottoncandydeco.com.au` and `www.cottoncandydeco.com.au` to the public website project in Vercel. Use the exact
+DNS values displayed by that project's Domains page. At the domain registrar, update only the apex website A record
+and the `www` CNAME record. Keep existing MX, TXT, DKIM, SPF, DMARC, and nameserver records unchanged so email and
+domain verification continue to work.
+
+## Verify deployment
+
+1. Visit `https://cotton-candy-event-deco-api.vercel.app/api/health`; a working database returns `status: "ok"` and
+   `database: "mysql"`.
+2. Open the public custom domain, refresh nested pages, and confirm API-backed content loads.
+3. Open the admin project's Vercel URL, sign in, and verify categories, services, requests, and media uploads.
+4. Verify both the apex and `www` domain in Vercel, then enable HTTPS after DNS validation completes.
