@@ -1,7 +1,7 @@
 import { Router } from 'express'
 import { execute, query, queryOne } from '../database.js'
 import { booleanValue, dateValue, mapMedia, mapOffering, mapPromotion, mapServiceRequest, mapSettings, offeringRow, settingsRow, trackingId } from '../data.js'
-import { verifyUnsubscribeToken, sendAdminActivityEmail } from '../services/email.js'
+import { verifyUnsubscribeToken, sendAdminActivityEmail, sendBookingRequestReceivedEmail } from '../services/email.js'
 import { getWebPushPublicKey, sendAdminWebPushNotification } from '../services/webPushNotifications.js'
 
 const router = Router()
@@ -70,7 +70,28 @@ router.post('/service-requests', async (req, res, next) => {
     ])
     const request = await queryOne('SELECT * FROM service_requests WHERE id = ?', [result.insertId])
     void sendAdminWebPushNotification({ title: `New ${offering.type === 'hire' ? 'hire' : 'booking'} request`, body: `${customerName} · ${offering.name}`, url: '/manage-cotton-candy/requests' })
-    void sendAdminActivityEmail({ title: 'New Cotton Candy request', subject: 'New Cotton Candy booking request', customerName, customerEmail: email, details: [{ label: 'Reference', value: reference }, { label: 'Selected item', value: offering.name }, { label: 'Total', value: `$${totalPrice.toFixed(2)}` }] }).catch((error) => console.error('Could not send new booking email.', error))
+    const emailResults = await Promise.allSettled([
+      sendBookingRequestReceivedEmail({ customerName, email, trackingId: reference, offeringName: offering.name, type: offering.type, hireDays, totalPrice, eventDate: String(req.body.eventDate || '') || undefined }),
+      sendAdminActivityEmail({
+        title: 'New Cotton Candy request',
+        subject: 'New Cotton Candy booking request',
+        customerName,
+        customerEmail: email,
+        details: [
+          { label: 'Reference', value: reference },
+          { label: 'Request type', value: offering.type === 'hire' ? 'Hire' : 'Event service' },
+          { label: 'Selected item', value: offering.name },
+          { label: 'Phone', value: String(req.body.phone || '').trim() },
+          { label: 'Event type', value: String(req.body.eventType || '').trim() },
+          { label: 'Event date', value: String(req.body.eventDate || '').trim() },
+          { label: 'Hire days', value: offering.type === 'hire' ? hireDays : undefined },
+          { label: 'Notes', value: String(req.body.notes || '').trim() },
+          { label: 'Total', value: `$${totalPrice.toFixed(2)}` },
+        ],
+      }),
+    ])
+    if (emailResults[0].status === 'rejected') console.error('Could not send booking request confirmation email.', emailResults[0].reason)
+    if (emailResults[1].status === 'rejected') console.error('Could not send new booking admin notification.', emailResults[1].reason)
     return res.status(201).json({ message: 'Your request has been received.', request: mapServiceRequest(request) })
   } catch (error) { return next(error) }
 })
