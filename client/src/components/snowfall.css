@@ -4,15 +4,15 @@
   pointer-events: none;
   position: fixed;
   user-select: none;
-  z-index: 80;
+  z-index: 89;
 }
 
 .snowflake {
   animation: snowfall-drift var(--flake-duration) linear var(--flake-delay) infinite;
   background: radial-gradient(circle at 34% 30%, #fff 0 34%, rgba(247, 252, 255, .96) 62%, rgba(213, 235, 245, .86) 100%);
-  border: 1px solid rgba(237, 248, 255, .9);
+  border: 1px solid rgba(246, 251, 255, .98);
   border-radius: 50%;
-  box-shadow: 0 0 6px rgba(210, 234, 245, .94), 0 1px 3px rgba(83, 113, 129, .32);
+  box-shadow: 0 0 8px rgba(210, 234, 245, .98), 0 1px 4px rgba(65, 91, 106, .4);
   filter: blur(var(--flake-blur));
   height: var(--flake-size);
   left: var(--flake-left);
@@ -30,9 +30,9 @@
 }
 
 @media (max-width: 640px) {
-  .snowflake:nth-child(n + 25) { display: none; }
+  .snowflake:nth-child(n + 43) { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .snowflake { animation: none; top: var(--flake-static-top); }
+  .snowflake { animation: none; top: var(--flake-static-top); transform: scale(1.12); }
 }
