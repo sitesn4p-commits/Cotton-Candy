@@ -5,6 +5,7 @@ import { api, type Promotion } from '../lib/api'
 import { heroImageWidth, optimizedImageUrl } from '../lib/images'
 import { useAuth } from '../lib/useAuth'
 import { useFeedback } from './Feedback'
+import { Snowfall } from './Snowfall'
 import './footer-gifts.css'
 
 type Bloom = { id: number; x: number; y: number }
@@ -79,7 +80,7 @@ export function SiteLayout() {
     <header className="site-header"><div className="container nav-wrap"><NavLink className="brand" to="/" onClick={closeMenu} aria-label="Cotton Candy home"><span className="brand-mark">C</span><span>Cotton<br /><em>Candy</em></span></NavLink><a className="header-phone" href="tel:+61492130377" aria-label="Call Cotton Candy Event Deco on 0492 130 377"><span>Get in touch</span><strong>0492 130 377</strong></a><button className="mobile-menu-button" type="button" aria-label="Open navigation" aria-expanded={open} onClick={() => setOpen(true)}><span /><span /></button><nav className="site-nav site-nav-desktop" aria-label="Main navigation"><NavigationLinks closeMenu={closeMenu} /></nav></div></header>
     {open ? createPortal(<div className="mobile-nav-layer"><button className="mobile-nav-backdrop" type="button" aria-label="Close navigation" onClick={closeMenu} /><nav className="site-nav site-nav-mobile open" aria-label="Mobile navigation"><button className="mobile-drawer-close" type="button" aria-label="Close navigation" onClick={closeMenu}>×</button><NavigationLinks closeMenu={closeMenu} /><a className="mobile-nav-phone" href="tel:+61492130377" onClick={closeMenu}><span>Get in touch</span><strong>0492 130 377</strong><i>↗</i></a></nav></div>, document.body) : null}
     <div className="loader-progress-card" aria-hidden="true"><span className="loader-progress-kicker">Cotton Candy Event Deco</span><div className="loader-progress-track"><span /></div><p>Adding the finishing touches</p></div>
-    <main className="site-main"><Outlet /></main><SiteMotionEffects /><SiteFooter /><PromotionOverlay /><ScrollTopButton />{blooms.map((item) => <span className="click-bloom" key={item.id} style={{ left: item.x, top: item.y }} aria-hidden="true">✿</span>)}</div>
+    <main className="site-main"><Outlet /></main><SiteMotionEffects /><SiteFooter /><PromotionOverlay /><ScrollTopButton /><Snowfall />{blooms.map((item) => <span className="click-bloom" key={item.id} style={{ left: item.x, top: item.y }} aria-hidden="true">✿</span>)}</div>
 }
 
 function NavigationLinks({ closeMenu }: { closeMenu: () => void }) {
